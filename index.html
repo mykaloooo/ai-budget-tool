@@ -56,6 +56,7 @@
                 </div>
             </div>
         </div>
+        
         <div class="bg-white p-6 rounded-2xl shadow-lg mb-8">
              <h3 class="text-xl font-bold text-gray-800 mb-4">预算总览</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6">
@@ -107,7 +108,7 @@
             <h2 class="text-2xl font-bold text-gray-800 mb-4">KIKI的专业提醒 (易漏项)</h2>
             <ul class="list-disc list-inside space-y-2 text-gray-600">
                 <li><strong>税金与管理费：</strong> 请确认最终报价是否包含税金。部分公司会收取独立的“项目管理费”，请提前了解。</li>
-                <li><strong>预算备用金 (Contingency)：</strong> 装修过程中总有意外。强烈建议您预留总预算的 10%-15% 作为应急备用金，以应对突发状况或设计变更。</li>
+                <li><strong>预算备用金 (Contingency)：</strong> 装修过程中总有意外。强烈建议您预留总预算的 **10%-15%** 作为应急备用金，以应对突发状况或设计变更。</li>
                 <li><strong>特殊材料处理费：</strong> 如岩板、大理石等特殊材料，其搬运、切割、安装可能会产生额外的费用。</li>
                 <li><strong>成品保护费与垃圾清运：</strong> 确认报价中是否包含对已安装好的门窗、地板的保护费用，以及所有建筑垃圾的清运费。</li>
                 <li><strong>开荒保洁：</strong> 项目竣工后的深度清洁通常需要单独预算。</li>
@@ -164,178 +165,207 @@
             ]},
         ];
 
-        const inputs = {
-            area: document.getElementById('area'),
-            renderings: document.getElementById('renderings'),
-            customCabinetArea: document.getElementById('customCabinetArea')
-        };
-        const totalBudgetEl = document.getElementById('totalBudget');
-        const actualTotalBudgetEl = document.getElementById('actualTotalBudget');
-        const budgetDifferenceEl = document.getElementById('budgetDifference');
-        const tableBody = document.getElementById('quote-table-body');
-        const legendEl = document.getElementById('budget-legend');
-        let budgetChart;
-
-        function formatCurrency(num) {
-            return ¥ ${num.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })};
-        }
-        function calculateRecommended(item) {
-            const quantities = {
-                area: parseFloat(inputs.area.value) || 0,
-                renderings: parseFloat(inputs.renderings.value) || 0,
-                customCabinetArea: parseFloat(inputs.customCabinetArea.value) || 0,
-                custom: 1
+        document.addEventListener('DOMContentLoaded', () => {
+            const inputs = {
+                area: document.getElementById('area'),
+                renderings: document.getElementById('renderings'),
+                customCabinetArea: document.getElementById('customCabinetArea')
             };
-            return item.unitPrice * (quantities[item.formula] || 0);
-        }
+            const totalBudgetEl = document.getElementById('totalBudget');
+            const actualTotalBudgetEl = document.getElementById('actualTotalBudget');
+            const budgetDifferenceEl = document.getElementById('budgetDifference');
+            const tableBody = document.getElementById('quote-table-body');
+            const legendEl = document.getElementById('budget-legend');
+            let budgetChart;
 
-        function updateQuotation() {
-            tableBody.innerHTML = '';
-            quoteStructure.forEach(section => {
-                const headerRow = document.createElement('tr');
-                headerRow.className = 'table-subheader';
-                headerRow.innerHTML = <td colspan="7" class="px-4 py-3 font-bold text-base">${section.category}</td>;
-                tableBody.appendChild(headerRow);
-                section.items.forEach(item => {
-                    const recommendedValue = calculateRecommended(item);
-                    const itemRow = document.createElement('tr');
-                    itemRow.id = row-${item.id};
-                    itemRow.innerHTML =                         <td class="px-2 py-3 text-sm text-gray-800">${item.name} ${item.isOptional ? '<span class="text-xs text-gray-400">(可选)</span>' : ''}</td>                         <td class="px-2 py-3 text-sm text-gray-500">${item.unit}</td>                         <td class="px-2 py-3 text-sm text-gray-500 text-right font-mono">${item.unitPrice.toLocaleString()}</td>                         <td class="px-2 py-3 text-sm text-gray-500 text-right font-mono">${item.formula === 'custom' ? '-' : (document.getElementById(item.formula)?.value || 1)}</td>                         <td class="px-2 py-3 text-sm text-gray-600 text-right font-mono font-semibold" id="recommended-${item.id}">${formatCurrency(recommendedValue)}</td>                         <td class="px-2 py-3 text-right">                             <input type="number" class="budget-input" data-id="${item.id}" value="${Math.round(recommendedValue)}">                         </td>                         <td class="px-2 py-3 text-center text-lg relative">                             <span id="status-${item.id}" class="cursor-pointer"></span>                         </td>                    ;
-                    tableBody.appendChild(itemRow);
-                });
-            });
-            addEventListeners();
-            updateAll();
-        }
-
-        function updateAll() {
-            let recommendedTotal = 0;
-            let actualTotal = 0;
-
-            const categoryActualTotals = {};
-            quoteStructure.forEach(section => {
-                categoryActualTotals[section.category] = 0;
-            });
-
-            const inputs = document.querySelectorAll('.budget-input');
-            inputs.forEach(input => {
-                const id = input.dataset.id;
-                const userValue = parseFloat(input.value) || 0;
-                actualTotal += userValue;
-                const section = quoteStructure.find(s => s.items.some(i => i.id === id));
-                if(section) {
-                    categoryActualTotals[section.category] += userValue;
-                }
-
-                const itemData = quoteStructure.flatMap(s => s.items).find(i => i.id === id);
-                const recommendedValue = calculateRecommended(itemData);
-                recommendedTotal += recommendedValue;
-                const statusEl = document.getElementById(status-${id});
-                const deviation = recommendedValue > 0 ? userValue / recommendedValue : (userValue > 0 ? 2 : 1);
-
-                let statusIcon = '<span title="预算合理" class="text-green-500">✅</span>';
-                if (deviation > 1.5) {
-                    statusIcon = '<span title="严重超支" class="text-red-500">❗️</span>';
-                } else if (deviation > 1.2) {
-                    statusIcon = '<span title="略微超支" class="text-yellow-500">⚠️</span>';
-                } else if (deviation < 0.8 && recommendedValue > 0) {
-                    statusIcon = '<span title="预算可能不足" class="text-blue-500">💡</span>';
-                }
-                statusEl.innerHTML = statusIcon;
-            });
-            totalBudgetEl.textContent = formatCurrency(recommendedTotal);
-            actualTotalBudgetEl.textContent = formatCurrency(actualTotal);
-
-            const difference = actualTotal - recommendedTotal;
-            if (difference > 0) {
-                budgetDifferenceEl.textContent = 超出 ${formatCurrency(difference)};
-                budgetDifferenceEl.className = 'text-sm font-semibold text-red-500 mt-1';
-            } else if (difference < 0) {
-                budgetDifferenceEl.textContent = 结余 ${formatCurrency(Math.abs(difference))};
-                budgetDifferenceEl.className = 'text-sm font-semibold text-green-600 mt-1';
-            } else {
-                budgetDifferenceEl.textContent = '与建议持平';
-                budgetDifferenceEl.className = 'text-sm font-semibold text-gray-500 mt-1';
+            function formatCurrency(num) {
+                return `¥ ${num.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+            }
+            
+            function calculateRecommended(item) {
+                const quantities = {
+                    area: parseFloat(inputs.area.value) || 0,
+                    renderings: parseFloat(inputs.renderings.value) || 0,
+                    customCabinetArea: parseFloat(inputs.customCabinetArea.value) || 0,
+                    custom: 1 
+                };
+                return item.unitPrice * (quantities[item.formula] || 0);
             }
 
-            const labels = Object.keys(categoryActualTotals);
-            const data = Object.values(categoryActualTotals);
-            const colors = ['#a78bfa', '#7dd3fc', '#6ee7b7', '#fde047', '#fb923c', '#fca5a5', '#f9a8d4', '#cbd5e1'];
+            function updateQuotation() {
+                tableBody.innerHTML = '';
+                
+                quoteStructure.forEach(section => {
+                    const headerRow = document.createElement('tr');
+                    headerRow.className = 'table-subheader';
+                    headerRow.innerHTML = `<td colspan="7" class="px-4 py-3 font-bold text-base">${section.category}</td>`;
+                    tableBody.appendChild(headerRow);
+                    
+                    section.items.forEach(item => {
+                        const recommendedValue = calculateRecommended(item);
+                        const itemRow = document.createElement('tr');
+                        itemRow.id = `row-${item.id}`;
+                        itemRow.innerHTML = `
+                            <td class="px-2 py-3 text-sm text-gray-800">${item.name} ${item.isOptional ? '<span class="text-xs text-gray-400">(可选)</span>' : ''}</td>
+                            <td class="px-2 py-3 text-sm text-gray-500">${item.unit}</td>
+                            <td class="px-2 py-3 text-sm text-gray-500 text-right font-mono">${item.unitPrice.toLocaleString()}</td>
+                            <td class="px-2 py-3 text-sm text-gray-500 text-right font-mono">${item.formula === 'custom' ? '-' : (document.getElementById(item.formula)?.value || 1)}</td>
+                            <td class="px-2 py-3 text-sm text-gray-600 text-right font-mono font-semibold" id="recommended-${item.id}">${formatCurrency(recommendedValue)}</td>
+                            <td class="px-2 py-3 text-right">
+                                <input type="number" class="budget-input" data-id="${item.id}" value="${Math.round(recommendedValue)}">
+                            </td>
+                            <td class="px-2 py-3 text-center text-lg relative">
+                                <span id="status-${item.id}" class="cursor-pointer"></span>
+                            </td>
+                        `;
+                        tableBody.appendChild(itemRow);
+                    });
+                });
+                
+                addEventListeners();
+                updateAll();
+            }
 
-            if (budgetChart) {
-                budgetChart.data.labels = labels;
-                budgetChart.data.datasets[0].data = data;
-                budgetChart.data.datasets[0].backgroundColor = colors.slice(0, data.length);
-                budgetChart.update('none');
-            } else {
-                const ctx = document.getElementById('budgetChart').getContext('2d');
-                budgetChart = new Chart(ctx, {
-                    type: 'doughnut',
-                    data: {
-                        labels: labels,
-                        datasets: [{ data: data, backgroundColor: colors.slice(0, data.length), borderColor: '#ffffff', borderWidth: 2 }]
-                    },
-                    options: {
-                        responsive: true, maintainAspectRatio: false, cutout: '60%',
-                        plugins: {
-                            legend: { display: false },
-                            tooltip: {
-                                callbacks: {
-                                    label: function(context) {
-                                        let label = context.label || '';
-                                        if (label) { label += ': '; }
-                                        if (context.parsed !== null) {
-                                            const percentage = (actualTotal > 0) ? (context.parsed / actualTotal * 100).toFixed(1) : 0;
-                                            label += ${formatCurrency(context.parsed)} (${percentage}%);
+            function updateAll() {
+                let recommendedTotal = 0;
+                let actualTotal = 0;
+
+                const categoryActualTotals = {};
+                quoteStructure.forEach(section => {
+                    categoryActualTotals[section.category] = 0;
+                });
+
+                const budgetInputs = document.querySelectorAll('.budget-input');
+                budgetInputs.forEach(input => {
+                    const id = input.dataset.id;
+                    const userValue = parseFloat(input.value) || 0;
+                    actualTotal += userValue;
+                    
+                    const section = quoteStructure.find(s => s.items.some(i => i.id === id));
+                    if(section) {
+                        categoryActualTotals[section.category] += userValue;
+                    }
+
+                    const itemData = quoteStructure.flatMap(s => s.items).find(i => i.id === id);
+                    const recommendedValue = calculateRecommended(itemData);
+                    recommendedTotal += recommendedValue;
+                    
+                    const statusEl = document.getElementById(`status-${id}`);
+                    const deviation = recommendedValue > 0 ? userValue / recommendedValue : (userValue > 0 ? 2 : 1);
+
+                    let statusIcon = '<span title="预算合理" class="text-green-500">✅</span>';
+                    if (deviation > 1.5) {
+                        statusIcon = '<span title="严重超支" class="text-red-500">❗️</span>';
+                    } else if (deviation > 1.2) {
+                        statusIcon = '<span title="略微超支" class="text-yellow-500">⚠️</span>';
+                    } else if (deviation < 0.8 && recommendedValue > 0) {
+                        statusIcon = '<span title="预算可能不足" class="text-blue-500">💡</span>';
+                    }
+                    statusEl.innerHTML = statusIcon;
+                });
+                
+                totalBudgetEl.textContent = formatCurrency(recommendedTotal);
+                actualTotalBudgetEl.textContent = formatCurrency(actualTotal);
+
+                const difference = actualTotal - recommendedTotal;
+                if (difference > 0) {
+                    budgetDifferenceEl.textContent = `超出 ${formatCurrency(difference)}`;
+                    budgetDifferenceEl.className = 'text-sm font-semibold text-red-500 mt-1';
+                } else if (difference < 0) {
+                    budgetDifferenceEl.textContent = `结余 ${formatCurrency(Math.abs(difference))}`;
+                    budgetDifferenceEl.className = 'text-sm font-semibold text-green-600 mt-1';
+                } else {
+                    budgetDifferenceEl.textContent = '与建议持平';
+                    budgetDifferenceEl.className = 'text-sm font-semibold text-gray-500 mt-1';
+                }
+
+                const labels = Object.keys(categoryActualTotals);
+                const data = Object.values(categoryActualTotals);
+                const colors = ['#a78bfa', '#7dd3fc', '#6ee7b7', '#fde047', '#fb923c', '#fca5a5', '#f9a8d4', '#cbd5e1'];
+
+                if (budgetChart) {
+                    budgetChart.data.labels = labels;
+                    budgetChart.data.datasets[0].data = data;
+                    budgetChart.data.datasets[0].backgroundColor = colors.slice(0, data.length);
+                    budgetChart.update('none');
+                } else {
+                    const ctx = document.getElementById('budgetChart').getContext('2d');
+                    budgetChart = new Chart(ctx, {
+                        type: 'doughnut',
+                        data: {
+                            labels: labels,
+                            datasets: [{ data: data, backgroundColor: colors.slice(0, data.length), borderColor: '#ffffff', borderWidth: 2 }]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false, cutout: '60%',
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            let label = context.label || '';
+                                            if (label) { label += ': '; }
+                                            if (context.parsed !== null) {
+                                                const percentage = (actualTotal > 0) ? (context.parsed / actualTotal * 100).toFixed(1) : 0;
+                                                label += `${formatCurrency(context.parsed)} (${percentage}%)`;
+                                            }
+                                            return label;
                                         }
-                                        return label;
                                     }
                                 }
                             }
                         }
-                    }
+                    });
+                }
+
+                legendEl.innerHTML = '';
+                labels.forEach((label, index) => {
+                    const legendItem = document.createElement('div');
+                    legendItem.className = 'flex items-center justify-between';
+                    legendItem.innerHTML = `
+                        <div class="flex items-center">
+                            <span class="w-3 h-3 rounded-full mr-2" style="background-color: ${colors[index]}"></span>
+                            <span>${label}</span>
+                        </div>
+                        <span class="font-semibold">${formatCurrency(data[index])}</span>
+                    `;
+                    legendEl.appendChild(legendItem);
+                });
+                
+                initializeTippy();
+            }
+            
+            function initializeTippy() {
+                 quoteStructure.forEach(section => {
+                    section.items.forEach(item => {
+                        const statusEl = document.getElementById(`status-${item.id}`);
+                        if (statusEl && item.desc) {
+                             if(statusEl._tippy) {
+                                statusEl._tippy.destroy();
+                            }
+                            tippy(statusEl, {
+                                content: `<div class="p-1">${item.desc}</div>`,
+                                allowHTML: true,
+                                theme: 'light-border',
+                                placement: 'top',
+                            });
+                        }
+                    });
                 });
             }
 
-            legendEl.innerHTML = '';
-            labels.forEach((label, index) => {
-                const legendItem = document.createElement('div');
-                legendItem.className = 'flex items-center justify-between';
-                legendItem.innerHTML =                     <div class="flex items-center">                         <span class="w-3 h-3 rounded-full mr-2" style="background-color: ${colors[index]}"></span>                         <span>${label}</span>                     </div>                     <span class="font-semibold">${formatCurrency(data[index])}</span>                ;
-                legendEl.appendChild(legendItem);
-            });
-            initializeTippy();
-        }
-        function initializeTippy() {
-             quoteStructure.forEach(section => {
-                section.items.forEach(item => {
-                    const statusEl = document.getElementById(status-${item.id});
-                    if (statusEl && item.desc) {
-                         if(statusEl._tippy) {
-                            statusEl._tippy.destroy();
-                        }
-                        tippy(statusEl, {
-                            content: <div class="p-1">${item.desc}</div>,
-                            allowHTML: true,
-                            theme: 'light-border',
-                            placement: 'top',
-                        });
-                    }
+            function addEventListeners() {
+                const budgetInputs = document.querySelectorAll('.budget-input');
+                budgetInputs.forEach(input => {
+                    input.addEventListener('input', updateAll);
                 });
-            });
-        }
+                Object.values(inputs).forEach(input => {
+                    input.addEventListener('input', updateQuotation);
+                });
+            }
 
-        function addEventListeners() {
-            const budgetInputs = document.querySelectorAll('.budget-input');
-            budgetInputs.forEach(input => {
-                input.addEventListener('input', updateAll);
-            });
-            Object.values(inputs).forEach(input => {
-                input.addEventListener('input', updateQuotation);
-            });
-        }
-
-        updateQuotation();
+            updateQuotation();
+        });
     </script>
 </body>
 </html>
