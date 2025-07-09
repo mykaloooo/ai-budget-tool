@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>交互式装修预算清单 (专业版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/@popperjs/core@2"></script>
+    <script src="https://unpkg.com/tippy.js@6"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Subtle Professional -->
+    <!-- Application Structure Plan: The application is designed as a dynamic quotation tool. The structure is top-down: 1. Core Inputs (Area, Renderings, Cabinet Area) to drive specific calculations. 2. Summary & Visualization (Recommended vs. Actual, Chart) for a quick overview. 3. A highly detailed, interactive Breakdown Table, logically grouped by construction trade, allowing user input and providing instant feedback. 4. Professional Reminders section for value-add. This task-oriented flow is highly intuitive for a user wanting to create and manage a detailed budget. -->
+    <!-- Visualization & Content Choices: Report Info: Granular renovation items with unit prices. Goal: Allow users to create and manage a detailed budget. Viz/Presentation: A multi-level HTML table with input fields. Interaction: User inputs dynamically update all totals and a donut chart. Status icons with tooltips provide contextual feedback and professional advice. Justification: This interactive checklist format empowers the user, transforming a static quote into a personal planning tool. The donut chart provides an immediate visual summary of the user's choices. Tippy.js is used for non-intrusive craft explanations. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background-color: #f8f9fa;
+        }
+        .table-header { background-color: #343a40; color: #ffffff; position: sticky; top: 0; z-index: 10;}
+        .table-subheader { background-color: #f1f3f5; color: #495057; }
+        .chart-container { position: relative; width: 100%; max-width: 400px; margin-left: auto; margin-right: auto; height: auto; min-height: 300px; }
+        .budget-input { border: 1px solid #d1d5db; border-radius: 0.375rem; padding: 0.25rem 0.5rem; width: 90px; text-align: right; transition: all 0.2s; }
+        .budget-input:focus { outline: none; border-color: #4338ca; box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.2); }
+        .quantity-input { width: 60px; }
+        .tippy-box[data-theme~='light-border'] { background-color: #ffffff; border: 1px solid #4338ca; color: #374151; font-size: 0.875rem; text-align: left; }
+        .tippy-box[data-theme~='light-border'][data-placement^='top'] > .tippy-arrow::before { border-top-color: #4338ca; }
+        .tippy-box[data-theme~='light-border'][data-placement^='bottom'] > .tippy-arrow::before { border-bottom-color: #4338ca; }
+    </style>
+</head>
+<body class="text-gray-700">
+
+    <div class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800">交互式装修预算清单</h1>
+            <p class="text-lg text-gray-500 mt-2">一份为您的家量身定制的专业预算规划工具</p>
+        </header>
+
+        <div class="bg-white p-6 rounded-2xl shadow-lg mb-8">
+            <h3 class="text-xl font-bold text-gray-800 mb-4">核心参数输入</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div>
+                    <label for="area" class="block text-sm font-medium text-gray-700">建筑面积 (m²)</label>
+                    <input type="number" id="area" value="100" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-2">
+                </div>
+                <div>
+                    <label for="renderings" class="block text-sm font-medium text-gray-700">效果图数量 (张)</label>
+                    <input type="number" id="renderings" value="4" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-2">
+                </div>
+                <div>
+                    <label for="customCabinetArea" class="block text-sm font-medium text-gray-700">全屋定制投影面积 (m²)</label>
+                    <input type="number" id="customCabinetArea" value="20" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-2">
+                </div>
+            </div>
+        </div>
+        <div class="bg-white p-6 rounded-2xl shadow-lg mb-8">
+             <h3 class="text-xl font-bold text-gray-800 mb-4">预算总览</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6">
+                 <div class="bg-gray-50 p-4 rounded-lg text-center flex flex-col justify-center">
+                    <p class="text-sm text-gray-500">KIKI建议总预算</p>
+                    <p id="totalBudget" class="text-3xl font-bold text-indigo-600">¥ 0</p>
+                </div>
+                 <div class="bg-blue-50 p-4 rounded-lg text-center flex flex-col justify-center">
+                    <p class="text-sm text-gray-500">您的实际总支出</p>
+                    <p id="actualTotalBudget" class="text-3xl font-bold text-blue-600">¥ 0</p>
+                    <p id="budgetDifference" class="text-sm font-semibold text-red-500 mt-1">与建议持平</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">详细预算清单</h2>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="table-header">
+                            <tr>
+                                <th class="px-2 py-3 text-left text-xs font-bold uppercase tracking-wider">项目</th>
+                                <th class="px-2 py-3 text-left text-xs font-bold uppercase tracking-wider">单位</th>
+                                <th class="px-2 py-3 text-right text-xs font-bold uppercase tracking-wider">建议单价</th>
+                                <th class="px-2 py-3 text-right text-xs font-bold uppercase tracking-wider">数量</th>
+                                <th class="px-2 py-3 text-right text-xs font-bold uppercase tracking-wider">建议预算</th>
+                                <th class="px-2 py-3 text-right text-xs font-bold uppercase tracking-wider">您的预算</th>
+                                <th class="px-2 py-3 text-center text-xs font-bold uppercase tracking-wider">状态/说明</th>
+                            </tr>
+                        </thead>
+                        <tbody id="quote-table-body" class="bg-white divide-y divide-gray-200">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">预算分配概览</h2>
+                <div class="chart-container">
+                    <canvas id="budgetChart"></canvas>
+                </div>
+                <div id="budget-legend" class="mt-4 space-y-2 text-sm">
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 bg-white p-6 rounded-2xl shadow-lg">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4">KIKI的专业提醒 (易漏项)</h2>
+            <ul class="list-disc list-inside space-y-2 text-gray-600">
+                <li><strong>税金与管理费：</strong> 请确认最终报价是否包含税金。部分公司会收取独立的“项目管理费”，请提前了解。</li>
+                <li><strong>预算备用金 (Contingency)：</strong> 装修过程中总有意外。强烈建议您预留总预算的 10%-15% 作为应急备用金，以应对突发状况或设计变更。</li>
+                <li><strong>特殊材料处理费：</strong> 如岩板、大理石等特殊材料，其搬运、切割、安装可能会产生额外的费用。</li>
+                <li><strong>成品保护费与垃圾清运：</strong> 确认报价中是否包含对已安装好的门窗、地板的保护费用，以及所有建筑垃圾的清运费。</li>
+                <li><strong>开荒保洁：</strong> 项目竣工后的深度清洁通常需要单独预算。</li>
+                <li><strong>软装安装费与物业费用：</strong> 窗帘、挂画、大型灯具的安装可能需要额外人工费。同时，向物业报备装修可能产生押金和管理费用。</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const quoteStructure = [
+            { category: '设计及管理费', items: [
+                { id: 'design_base', name: '基础设计(平面/建模)', unit: 'm²', unitPrice: 200, formula: 'area', desc: '包含全屋平面功能布局规划、动线分析、以及SU三维场景还原建模。' },
+                { id: 'design_deep', name: '深化设计(施工图)', unit: 'm²', unitPrice: 60, formula: 'area', desc: '提供全套可用于施工的详细图纸，包括立面、剖面、节点大样等。' },
+                { id: 'design_render', name: '效果图渲染', unit: '张', unitPrice: 500, formula: 'renderings', desc: '制作高品质照片级效果图，用于预演最终效果，不含模型费。' },
+            ]},
+            { category: '硬装-拆改清运', items: [
+                 { id: 'hard_demolish', name: '拆改清运', unit: '项', unitPrice: 3000, formula: 'custom', desc: '包含墙体拆除、新建、开门洞以及所有建筑垃圾的打包与清运。此为估算值，按实际工程量结算。' },
+            ]},
+            { category: '硬装-水电工程', items: [
+                { id: 'hard_plumbing_wiring', name: '前期排管布线', unit: '项', unitPrice: 15000, formula: 'custom', desc: '全屋强弱电布线、冷热水管铺设。基于100m²估算，实际按米数结算。' },
+                { id: 'hard_plumbing_install', name: '后期安装', unit: '项', unitPrice: 2000, formula: 'custom', desc: '全屋开关插座、灯具、洁具、五金件的安装人工。' },
+            ]},
+            { category: '硬装-泥工工程', items: [
+                { id: 'hard_waterproof', name: '防水工程(可选)', unit: '项', unitPrice: 1500, isOptional: true, formula: 'custom', desc: '厨卫、阳台等区域的墙地面防水层施工。二手房或新房防水不佳时必选。' },
+                { id: 'hard_leveling', name: '地面找平(可选)', unit: '项', unitPrice: 2500, isOptional: true, formula: 'custom', desc: '铺设地板前对地面进行精找平，确保平整度。高低差过大时必选。' },
+                { id: 'hard_tiling', name: '铺贴砖(常规砖)', unit: '项', unitPrice: 8000, formula: 'custom', desc: '厨卫墙地砖铺贴人工及辅料。不同规格(如大砖、异形砖)或铺贴方式(如斜铺)价格会上浮。' },
+                { id: 'hard_grouting', name: '美缝', unit: '项', unitPrice: 2000, formula: 'custom', desc: '全屋瓷砖缝隙的美缝剂施工，提升美观度与防污性。' },
+            ]},
+            { category: '硬装-木工工程', items: [
+                { id: 'hard_carpentry_struct', name: '结构修正/打底', unit: '项', unitPrice: 2000, formula: 'custom', desc: '包含梁柱结构修正、门套窗套打底等基础木作。' },
+                { id: 'hard_carpentry_ceiling', name: '吊顶工程', unit: '项', unitPrice: 5000, formula: 'custom', desc: '客餐厅、过道等区域的石膏板吊顶工程。按实际造型复杂度结算。' },
+            ]},
+             { category: '硬装-油漆工工程', items: [
+                { id: 'hard_painting_base', name: '基层处理', unit: '项', unitPrice: 5000, formula: 'custom', desc: '全屋墙面铲除、冲筋找平、挂网、批刮腻子等，为面层做准备。' },
+                { id: 'hard_painting_finish', name: '面层(乳胶漆)', unit: '项', unitPrice: 4000, formula: 'custom', desc: '全屋乳胶漆涂刷。如选用艺术漆、墙布墙纸，材料和人工费用需另计。' },
+            ]},
+            { category: '硬装-专项安装', items: [
+                { id: 'hard_install_floor', name: '地板铺设', unit: '项', unitPrice: 1500, formula: 'custom', desc: '木地板安装人工及辅料。不同铺法(人字拼、鱼骨拼)费用不同。' },
+                { id: 'hard_install_doors', name: '室内套装门安装', unit: '项', unitPrice: 1500, formula: 'custom', desc: '包含所有室内门、门锁、合页的安装。' },
+            ]},
+            { category: '主材与设备', items: [
+                { id: 'material_custom', name: '全屋定制', unit: 'm²', unitPrice: 1200, formula: 'customCabinetArea', desc: '按柜体投影面积估算。公式: 柜体长度(米) × 高度(米)。此为基础报价，实际价格与板材、五金、设计复杂度密切相关。' },
+                { id: 'material_kitchen_app', name: '厨房电器', unit: '套', unitPrice: 15000, formula: 'custom', desc: '包含烟机、灶具、冰箱、洗碗机、蒸烤箱、垃圾处理器等。' },
+                { id: 'material_bath_ware', name: '卫浴洁具五金', unit: '套', unitPrice: 8000, formula: 'custom', desc: '包含马桶、花洒、浴室柜、龙头、地漏、玻璃隔断等。' },
+                { id: 'material_ac_freshair', name: '空调与新风', unit: '套', unitPrice: 25000, formula: 'custom', desc: '中央空调/风管机与新风系统的设备及安装费用。' },
+                { id: 'material_smart_home', name: '智能家居基础', unit: '套', unitPrice: 5000, formula: 'custom', desc: '包含智能门锁、智能开关面板、电动窗帘电机、中央网关、扫地/洗地机等。' },
+            ]},
+            { category: '软装与家具', items: [
+                { id: 'soft_living', name: '客厅家具', unit: '套', unitPrice: 20000, formula: 'custom', desc: '包含沙发、茶几、电视柜、地毯、单椅等。' },
+                { id: 'soft_dining', name: '餐厅家具', unit: '套', unitPrice: 8000, formula: 'custom', desc: '包含餐桌、餐椅、餐边柜、主吊灯等。' },
+                { id: 'soft_bedroom', name: '主卧家具', unit: '套', unitPrice: 15000, formula: 'custom', desc: '包含床、床垫、床头柜、梳妆台、地毯等。' },
+                { id: 'soft_study', name: '书房家具', unit: '套', unitPrice: 6000, formula: 'custom', desc: '包含电动升降桌、人体工学椅、成品书架等。' },
+                { id: 'soft_lighting_curtain', name: '灯具与窗帘', unit: '项', unitPrice: 10000, formula: 'custom', desc: '全屋装饰性灯具（吊灯、落地灯、壁灯）及窗帘采购与安装。' },
+            ]},
+        ];
+
+        const inputs = {
+            area: document.getElementById('area'),
+            renderings: document.getElementById('renderings'),
+            customCabinetArea: document.getElementById('customCabinetArea')
+        };
+        const totalBudgetEl = document.getElementById('totalBudget');
+        const actualTotalBudgetEl = document.getElementById('actualTotalBudget');
+        const budgetDifferenceEl = document.getElementById('budgetDifference');
+        const tableBody = document.getElementById('quote-table-body');
+        const legendEl = document.getElementById('budget-legend');
+        let budgetChart;
+
+        function formatCurrency(num) {
+            return ¥ ${num.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })};
+        }
+        function calculateRecommended(item) {
+            const quantities = {
+                area: parseFloat(inputs.area.value) || 0,
+                renderings: parseFloat(inputs.renderings.value) || 0,
+                customCabinetArea: parseFloat(inputs.customCabinetArea.value) || 0,
+                custom: 1
+            };
+            return item.unitPrice * (quantities[item.formula] || 0);
+        }
+
+        function updateQuotation() {
+            tableBody.innerHTML = '';
+            quoteStructure.forEach(section => {
+                const headerRow = document.createElement('tr');
+                headerRow.className = 'table-subheader';
+                headerRow.innerHTML = <td colspan="7" class="px-4 py-3 font-bold text-base">${section.category}</td>;
+                tableBody.appendChild(headerRow);
+                section.items.forEach(item => {
+                    const recommendedValue = calculateRecommended(item);
+                    const itemRow = document.createElement('tr');
+                    itemRow.id = row-${item.id};
+                    itemRow.innerHTML =                         <td class="px-2 py-3 text-sm text-gray-800">${item.name} ${item.isOptional ? '<span class="text-xs text-gray-400">(可选)</span>' : ''}</td>                         <td class="px-2 py-3 text-sm text-gray-500">${item.unit}</td>                         <td class="px-2 py-3 text-sm text-gray-500 text-right font-mono">${item.unitPrice.toLocaleString()}</td>                         <td class="px-2 py-3 text-sm text-gray-500 text-right font-mono">${item.formula === 'custom' ? '-' : (document.getElementById(item.formula)?.value || 1)}</td>                         <td class="px-2 py-3 text-sm text-gray-600 text-right font-mono font-semibold" id="recommended-${item.id}">${formatCurrency(recommendedValue)}</td>                         <td class="px-2 py-3 text-right">                             <input type="number" class="budget-input" data-id="${item.id}" value="${Math.round(recommendedValue)}">                         </td>                         <td class="px-2 py-3 text-center text-lg relative">                             <span id="status-${item.id}" class="cursor-pointer"></span>                         </td>                    ;
+                    tableBody.appendChild(itemRow);
+                });
+            });
+            addEventListeners();
+            updateAll();
+        }
+
+        function updateAll() {
+            let recommendedTotal = 0;
+            let actualTotal = 0;
+
+            const categoryActualTotals = {};
+            quoteStructure.forEach(section => {
+                categoryActualTotals[section.category] = 0;
+            });
+
+            const inputs = document.querySelectorAll('.budget-input');
+            inputs.forEach(input => {
+                const id = input.dataset.id;
+                const userValue = parseFloat(input.value) || 0;
+                actualTotal += userValue;
+                const section = quoteStructure.find(s => s.items.some(i => i.id === id));
+                if(section) {
+                    categoryActualTotals[section.category] += userValue;
+                }
+
+                const itemData = quoteStructure.flatMap(s => s.items).find(i => i.id === id);
+                const recommendedValue = calculateRecommended(itemData);
+                recommendedTotal += recommendedValue;
+                const statusEl = document.getElementById(status-${id});
+                const deviation = recommendedValue > 0 ? userValue / recommendedValue : (userValue > 0 ? 2 : 1);
+
+                let statusIcon = '<span title="预算合理" class="text-green-500">✅</span>';
+                if (deviation > 1.5) {
+                    statusIcon = '<span title="严重超支" class="text-red-500">❗️</span>';
+                } else if (deviation > 1.2) {
+                    statusIcon = '<span title="略微超支" class="text-yellow-500">⚠️</span>';
+                } else if (deviation < 0.8 && recommendedValue > 0) {
+                    statusIcon = '<span title="预算可能不足" class="text-blue-500">💡</span>';
+                }
+                statusEl.innerHTML = statusIcon;
+            });
+            totalBudgetEl.textContent = formatCurrency(recommendedTotal);
+            actualTotalBudgetEl.textContent = formatCurrency(actualTotal);
+
+            const difference = actualTotal - recommendedTotal;
+            if (difference > 0) {
+                budgetDifferenceEl.textContent = 超出 ${formatCurrency(difference)};
+                budgetDifferenceEl.className = 'text-sm font-semibold text-red-500 mt-1';
+            } else if (difference < 0) {
+                budgetDifferenceEl.textContent = 结余 ${formatCurrency(Math.abs(difference))};
+                budgetDifferenceEl.className = 'text-sm font-semibold text-green-600 mt-1';
+            } else {
+                budgetDifferenceEl.textContent = '与建议持平';
+                budgetDifferenceEl.className = 'text-sm font-semibold text-gray-500 mt-1';
+            }
+
+            const labels = Object.keys(categoryActualTotals);
+            const data = Object.values(categoryActualTotals);
+            const colors = ['#a78bfa', '#7dd3fc', '#6ee7b7', '#fde047', '#fb923c', '#fca5a5', '#f9a8d4', '#cbd5e1'];
+
+            if (budgetChart) {
+                budgetChart.data.labels = labels;
+                budgetChart.data.datasets[0].data = data;
+                budgetChart.data.datasets[0].backgroundColor = colors.slice(0, data.length);
+                budgetChart.update('none');
+            } else {
+                const ctx = document.getElementById('budgetChart').getContext('2d');
+                budgetChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{ data: data, backgroundColor: colors.slice(0, data.length), borderColor: '#ffffff', borderWidth: 2 }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, cutout: '60%',
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.label || '';
+                                        if (label) { label += ': '; }
+                                        if (context.parsed !== null) {
+                                            const percentage = (actualTotal > 0) ? (context.parsed / actualTotal * 100).toFixed(1) : 0;
+                                            label += ${formatCurrency(context.parsed)} (${percentage}%);
+                                        }
+                                        return label;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            legendEl.innerHTML = '';
+            labels.forEach((label, index) => {
+                const legendItem = document.createElement('div');
+                legendItem.className = 'flex items-center justify-between';
+                legendItem.innerHTML =                     <div class="flex items-center">                         <span class="w-3 h-3 rounded-full mr-2" style="background-color: ${colors[index]}"></span>                         <span>${label}</span>                     </div>                     <span class="font-semibold">${formatCurrency(data[index])}</span>                ;
+                legendEl.appendChild(legendItem);
+            });
+            initializeTippy();
+        }
+        function initializeTippy() {
+             quoteStructure.forEach(section => {
+                section.items.forEach(item => {
+                    const statusEl = document.getElementById(status-${item.id});
+                    if (statusEl && item.desc) {
+                         if(statusEl._tippy) {
+                            statusEl._tippy.destroy();
+                        }
+                        tippy(statusEl, {
+                            content: <div class="p-1">${item.desc}</div>,
+                            allowHTML: true,
+                            theme: 'light-border',
+                            placement: 'top',
+                        });
+                    }
+                });
+            });
+        }
+
+        function addEventListeners() {
+            const budgetInputs = document.querySelectorAll('.budget-input');
+            budgetInputs.forEach(input => {
+                input.addEventListener('input', updateAll);
+            });
+            Object.values(inputs).forEach(input => {
+                input.addEventListener('input', updateQuotation);
+            });
+        }
+
+        updateQuotation();
+    </script>
+</body>
+</html>
